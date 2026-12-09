@@ -6,7 +6,7 @@ require_once __DIR__ . '/../lib/PHPMailer/src/Exception.php';
 require_once __DIR__ . '/../lib/PHPMailer/src/PHPMailer.php';
 require_once __DIR__ . '/../lib/PHPMailer/src/SMTP.php';
 
-function sendEmail($from, $to, $cc, $subject, $body, $altBody = '', $bcc = []) {
+function sendEmail($from, $to, $cc, $subject, $body, $altBody = '', $bcc = [], $attachments = []) {
     $smtp = loadBatchSmtpConfig();
     $mail = new PHPMailer();
     $mail->isSMTP();
@@ -53,8 +53,11 @@ function sendEmail($from, $to, $cc, $subject, $body, $altBody = '', $bcc = []) {
     }
 
     $mail->Subject = $subject;
-    $mail->msgHTML($body);
-    $mail->AltBody = $altBody;
+    foreach ($attachments as $filePath) {
+        $mail->addAttachment($filePath);
+    }
+    $mail->msgHTML(str_replace("\0", '', $body));
+    $mail->AltBody = str_replace("\0", '', $altBody);
     if(!$mail->send()) {
         return $mail->ErrorInfo;
     } else {
