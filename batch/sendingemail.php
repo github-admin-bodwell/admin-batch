@@ -101,14 +101,20 @@ for ($i = 1; $i <= $batchSize; $i++) {
         }, explode(';', $row['Sendbcc']));
 
 
-    sendEmail(
+    $sendResult = sendEmail(
         $from,
         $to,
         $cc,
         $row['SendSubject'],
         $row['SendMessage'],
+        '',
+        $bcc,
         $attachments
     );
+
+    if ($sendResult !== true) {
+        throw new RuntimeException('Email send failed for SendID ' . $sendID . ': ' . $sendResult);
+    }
 
     // Mark as sent
     $conn->prepare("UPDATE tblsendemail SET sentdate = GETDATE() WHERE sendid = ?")->execute([$sendID]);
