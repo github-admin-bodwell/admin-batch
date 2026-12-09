@@ -3,15 +3,12 @@ ini_set('display_errors', 1);
 error_reporting(E_ALL);
 
 
-require_once __DIR__.'/sendEmailClass2.php';
+require_once __DIR__.'/sendEmailClass.php';
+require_once __DIR__ . '/../lib/db.php';
 
 
 
-
-$dsn = "odbc:Driver={SQL Server};Server=10.100.4.6;Database=Bodwell;Uid=web;Pwd=AJgw!cG4nw;";
-// $dsn = "odbc:Driver={SQL Server};Server=10.100.0.5;Database=Bodwell;Uid=devweb;Pwd=9zQjq4WRgkFF;";
-
-$conn = new PDO($dsn);
+$conn = getDatabaseConnection();
 
 // Set batch size based on current queue count
 $countStmt = $conn->query("SELECT COUNT(*) AS thecount FROM tblsendemail WHERE sentdate IS NULL");
@@ -116,13 +113,5 @@ for ($i = 1; $i <= $batchSize; $i++) {
     // Mark as sent
     $conn->prepare("UPDATE tblsendemail SET sentdate = GETDATE() WHERE sendid = ?")->execute([$sendID]);
 
-    // Remove duplicates
-    $deleteStmt = $conn->prepare("
-        DELETE FROM tblsendemail
-        WHERE sendsubject = ?
-        AND sendto = ?
-        AND CAST(sendmessage AS NVARCHAR(MAX)) = ?
-        AND sentdate IS NULL
-    ");
-    $deleteStmt->execute([$row['SendSubject'], $row['SendTo'], $row['SendMessage']]);
+
 }

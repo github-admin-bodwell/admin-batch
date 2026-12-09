@@ -1,57 +1,25 @@
 <?php
-// echo dirname(__FILE__);
-require_once '../settings.php';
-require_once '../lib/PHPMailer-5.2.22/PHPMailerAutoload.php';
-function cleanUserHtmlForEmail($html)
-{
-    $html = (string)$html;
+use PHPMailer\PHPMailer\PHPMailer;
+require_once __DIR__ . '/../settings.php';
+require_once __DIR__ . '/../lib/smtp-config.php';
+require_once __DIR__ . '/../lib/PHPMailer/src/Exception.php';
+require_once __DIR__ . '/../lib/PHPMailer/src/PHPMailer.php';
+require_once __DIR__ . '/../lib/PHPMailer/src/SMTP.php';
 
-    // Normalize <br> variations
-    $html = preg_replace('/<\s*br\s*\/?\s*>/i', "<br>", $html);
-
-    // Remove control characters (incl. NULL)
-    $html = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $html);
-
-    // Remove scripts/styles completely
-    $html = preg_replace('#<\s*(script|style)\b[^>]*>.*?<\s*/\s*\1\s*>#is', '', $html);
-
-    // Remove HTML comments (often pasted from Word)
-    $html = preg_replace('/<!--.*?-->/s', '', $html);
-
-    // Allow a controlled set of tags (includes tables)
-    $allowed = '<br><p><div><span><b><strong><i><em><u>'
-             . '<table><thead><tbody><tfoot><tr><td><th>'
-             . '<ul><ol><li>'
-             . '<a>';
-
-    $html = strip_tags($html, $allowed);
-
-    // Remove event handler attributes like onclick=, onload=, etc.
-    $html = preg_replace('/\son\w+\s*=\s*(".*?"|\'.*?\'|[^\s>]+)/i', '', $html);
-
-    // Remove javascript: links
-    $html = preg_replace('/href\s*=\s*("|\')\s*javascript:.*?\1/i', 'href="#"', $html);
-
-    return $html;
-}
-
-
-function sendEmail($from, $to, $cc, $subject, $body, $attachments = [], $altBody = '') {
-    global $settings;
-
+function sendEmail($from, $to, $cc, $subject, $body, $altBody = '', $bcc = [], $attachments = []) {
+    $smtp = loadBatchSmtpConfig();
     $mail = new PHPMailer();
     $mail->isSMTP();
-    $mail->isHTML(true);
-    $mail->CharSet  = 'UTF-8';
-    $mail->Encoding = 'quoted-printable';
+    $mail->CharSet = "UTF-8";
+    $mail->Encoding = 'base64';
+    $mail->SMTPDebug = $smtp['debug'];
+    $mail->Host = $smtp['host'];
+    $mail->Port = $smtp['port'];
+    $mail->SMTPSecure = $smtp['secure'];
+    $mail->SMTPAuth = $smtp['auth'];
+    $mail->Username = $smtp['username'];
+    $mail->Password = $smtp['password'];
 
-    $mail->SMTPDebug = 2;
-    $mail->Host = $settings['smtp']['host'];
-    $mail->Port = $settings['smtp']['port'];
-    $mail->SMTPSecure = $settings['smtp']['secure'];
-    $mail->SMTPAuth = $settings['smtp']['auth'];
-    $mail->Username = $settings['smtp']['username'];
-    $mail->Password = $settings['smtp']['password'];
 
     $mail->AddEmbeddedImage('img/youtube.jpg', 'youtube');
     $mail->AddEmbeddedImage('img/instagram.jpg', 'instagram');
@@ -66,52 +34,34 @@ function sendEmail($from, $to, $cc, $subject, $body, $attachments = [], $altBody
             'allow_self_signed' => true
         )
     );
-
     foreach($to as $row) {
-        $mail->addAddress($row['email'], $row['name']);
+        $email = $row['email'];
+        $name = $row['name'];
+        $mail->addAddress($email, $name);
     }
+    //$mail->addCC($from['email'], $from['name']);
 
     if($cc) {
         foreach($cc as $row) {
-            $mail->addCC($row['email'], $row['name']);
+            $email = $row['email'];
+            $name = $row['name'];
+            $mail->addCC($email, $name);
         }
     }
 
-    // Attachments
-    if (!empty($attachments) && is_array($attachments)) {
-        foreach ($attachments as $file) {
-            if (file_exists($file)) {
-                $mail->addAttachment($file);
-            }
-        }
+    foreach ($bcc as $row) {
+        $mail->addBCC($row['email'], $row['name'] ?? '');
     }
-
-
-
 
     $mail->Subject = $subject;
-
-    $safe = cleanUserHtmlForEmail($body);
-
-
-    $mail->Body = '<!doctype html><html><body style="margin:0;padding:0;">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
-      <tr>
-        <td style="padding:16px;font-family:Arial,sans-serif;font-size:14px;line-height:20px;color:#000;">'
-          . $safe .
-        '</td>
-      </tr>
-    </table>
-    </body></html>';
-    // $mail->msgHTML($safe);
-
-
-    $mail->AltBody = $altBody;
-    // $mail->Body     = '<!doctype html><html><body>' . $body . '</body></html>';
-    // $mail->AltBody  = strip_tags(str_replace('<br>', "\n", $body));
+    foreach ($attachments as $filePath) {
+        $mail->addAttachment($filePath);
+    }
+    // Embedded NUL bytes can truncate the body in downstream mail processing.
+    $mail->msgHTML(str_replace("\0", '', $body));
+    $mail->AltBody = str_replace("\0", '', $altBody);
     if (!$mail->send()) {
         return $mail->ErrorInfo;
-    } else {
-        return true;
     }
+    return true;
 }
